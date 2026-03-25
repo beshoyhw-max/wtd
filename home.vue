@@ -5,15 +5,15 @@
         <div class="filter-group">
           <label class="filter-label">L2部门</label>
           <select v-model="filters.l2" class="filter-select">
-            <option value="">L2</option>
+            <option value="">Select L2</option>
             <option v-for="dept in l2Options" :key="dept" :value="dept">{{ dept }}</option>
           </select>
         </div>
       
         <div class="filter-group">
           <label class="filter-label">L3部门</label>
-          <select v-model="filters.l3" class="filter-select" :disabled="!filters.l2">
-            <option value="">L3</option>
+          <select v-model="filters.l3" class="filter-select">
+            <option value="">Select L3</option>
             <option v-for="subDept in l3Options" :key="subDept" :value="subDept">{{ subDept }}</option>
           </select>
         </div>
@@ -201,7 +201,6 @@
               <td class="col-num">{{ row.btratio }}%</td>
             </tr>
           </tbody>
-        </tbody>
       </table>
       </div>
       
@@ -214,6 +213,8 @@
             <option :value="20">20</option>
             <option :value="50">50</option>
           </select>
+        </div>
+        <div class="pagination-right">
       
           <button class="page-box" :disabled="currentPage === 1" @click="handlePageChange(currentPage - 1)">...</button>
           
@@ -254,20 +255,20 @@
             <tbody>
               <tr v-for="(row, i) in paginatedPopupData" :key="i">
                 <td>{{ (popupCurrentPage - 1) * popupPageSize + i + 1 }}</td>
-                <td>{{ row.name }}</td>
-                <td class="bold-cell">{{ row.title }}</td>
-                <td>{{ row.l2 }}</td>
-                <td>{{ row.l3 }}</td>
-                <td>{{ row.regionDays }}</td>
-                <td>{{ row.totalDays }}</td>
-                <td>{{ row.ratio }}</td>
+                <td>{{ row.employee_name }} {{ row.employee_number }}</td>
+                <td class="bold-cell">{{ row.title || '' }}</td>
+                <td>{{ row.L2_dept }}</td>
+                <td>{{ row.L3_dept }}</td>
+                <td>{{ row.btdays || '' }}</td>
+                <td>{{ row.totalDays || row.btdays }}</td>
+                <td>{{ row.btratio || row.BTRation || '' }}%</td>
               </tr>
             </tbody>
           </table>
           <div class="pagination-bar" style="border-top: none; padding-top: 1.5vw;">
             <div class="pagination-left">
               <span class="pagination-text">共 {{ popupTotalItems }} 条</span>
-              <select v-model="popupPageSize" class="size-select" @change="popupCurrentPage = 1">
+              <select v-model="popupPageSize" class="size-select" @change="popupCurrentPage = 1; fetchPopupData()">
                 <option :value="10">10</option>
                 <option :value="20">20</option>
                 <option :value="50">50</option>
@@ -276,7 +277,7 @@
             </div>
       
             <div class="pagination-right">
-              <button class="page-box" :disabled="popupCurrentPage === 1" @click="popupCurrentPage--">
+              <button class="page-box" :disabled="popupCurrentPage === 1" @click="popupCurrentPage--; fetchPopupData()">
                 <svg width="0.8em" height="0.8em" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/></svg>
               </button>
               
@@ -284,12 +285,12 @@
                 v-for="page in popupTotalPages" 
                 :key="page"
                 :class="['page-box', { 'page-box--active': popupCurrentPage === page }]"
-                @click="popupCurrentPage = page"
+                @click="popupCurrentPage = page; fetchPopupData()"
               >
                 {{ page }}
               </button>
               
-              <button class="page-box" :disabled="popupCurrentPage >= popupTotalPages" @click="popupCurrentPage++">
+              <button class="page-box" :disabled="popupCurrentPage >= popupTotalPages" @click="popupCurrentPage++; fetchPopupData()">
                 <svg width="0.8em" height="0.8em" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/></svg>
               </button>
             </div>
@@ -333,7 +334,9 @@
             return {
               deptTableData: [],
             empTableData: [],
-            serverTotalItems: 0, 
+            serverTotalItems: 0,
+      deptTotalItems: 0,
+      empTotalItems: 0,
               activeView: 'dept',
               deptMapping: {}, 
               filters: {
@@ -363,6 +366,9 @@
               popupRawData: [],
               popupCurrentPage: 1,
               popupPageSize: 10,
+              popupServerTotalItems: 0,
+              popupDrillType: '',
+              popupDrillValue: '',
               stats: {
                 totalEmployees: 0,
                 onTrip: 0,
@@ -376,23 +382,32 @@
               return Object.keys(this.deptMapping);
             },
             l3Options() {
-              return this.filters.l2 ? this.deptMapping[this.filters.l2] : [];
-            },
+      if (this.filters.l2) {
+        return this.deptMapping[this.filters.l2] || [];
+      }
+      // If no L2 is selected, return all unique L3s
+      const allL3s = [];
+      Object.values(this.deptMapping).forEach(l3Array => {
+        if (l3Array) {
+          l3Array.forEach(l3 => {
+            if (!allL3s.includes(l3)) {
+              allL3s.push(l3);
+            }
+          });
+        }
+      });
+      return allL3s;
+    },
         
             popupTotalItems() {
-              return this.popupRawData.length;
-            },
+      return this.popupServerTotalItems || 0;
+    },
             popupTotalPages() {
               return Math.max(1, Math.ceil(this.popupTotalItems / this.popupPageSize));
             },
             paginatedPopupData() {
-              const start = (this.popupCurrentPage - 1) * this.popupPageSize;
-              return this.popupRawData.slice(start, start + this.popupPageSize);
-            },
-            totalPages() {
-            return Math.max(1, Math.ceil(this.serverTotalItems / this.pageSize));
-          },
-        
+      return this.popupRawData;
+    },
             calendarMonthLabel() {
               const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
               return `${months[this.calendarMonth]} ${this.calendarYear}`;
@@ -418,19 +433,35 @@
               return this.filteredEmpData.slice(start, start + this.pageSize);
             },
             totalItems() {
-              return this.activeView === 'dept' ? this.filteredDeptData.length : this.filteredEmpData.length;
-            },
+      return this.activeView === 'dept' ? (this.deptTotalItems || this.serverTotalItems || 0) : (this.empTotalItems || this.serverTotalItems || 0);
+    },
             totalPages() {
               return Math.max(1, Math.ceil(this.totalItems / this.pageSize));
             }
           },
           watch: {
             'filters.l2'(newValue, oldValue) {
-            if (newValue !== oldValue) {
-              this.filters.l3 = ''; // Clear L3
-              this.fetchDepartments(); 
+              if (newValue !== oldValue) {
+                if (newValue && this.filters.l3) {
+                   const validL3s = this.deptMapping[newValue] || [];
+                   if (!validL3s.includes(this.filters.l3)) {
+                      this.filters.l3 = '';
+                   }
+                }
+              }
+            },
+            'filters.l3'(newValue, oldValue) {
+              if (newValue !== oldValue && newValue) {
+                for (const [l2, l3Array] of Object.entries(this.deptMapping)) {
+                  if (l3Array && l3Array.includes(newValue)) {
+                     if (this.filters.l2 !== l2) {
+                       this.filters.l2 = l2;
+                     }
+                     break;
+                  }
+                }
+              }
             }
-          }
           },
           methods: {
             initDefaultDates() {
@@ -454,7 +485,7 @@
             
             // The exact payload your backend developer requested!
             const payload = {
-              l2_dept: this.filters.l2 ? this.filters.l2 : "NULL"
+              l2_dept: "NULL"
             };
       
             try {
@@ -533,50 +564,65 @@
       
             
             async fetchTableData() {
-            // Determine which API URL to hit based on the toggle switch
-            const API_URL = this.activeView === 'dept' 
-              ? '/deptview' 
-              : '/employeeview ';
-      
-            // Build the exact payload you provided, including pagination!
-            const payload = {
-              start_date: this.filters.startDate || null,
-              end_date: this.filters.endDate || null,
-              l2_dept: this.filters.l2 ? this.filters.l2 : "NULL",
-              l3_dept: this.filters.l3 || null,
-              employee_name: this.filters.employee || null,
-              max_trip_days: this.filters.regionDays ? Number(this.filters.regionDays) : null,
-              max_trip_ratio: this.filters.tripRatio ? Number(this.filters.tripRatio) : null,
-              pageNum: this.currentPage,
-              pageSize: this.pageSize
-            };
-      
-            try {
-              const response = await fetch(API_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-                credentials: 'include'
-              });
-              
-              const data = await response.json();
-      
-              if (data.code === 200) {
-                // Update the table arrays and total count
-                if (this.activeView === 'dept') {
-                  this.deptTableData = data.list || [];
-                } else {
-                  this.empTableData = data.list || [];
-                }
-                this.serverTotalItems = data.total || 0;
-              }
-            } catch (error) {
-              console.error("Failed to load table data:", error);
+      const payload = {
+        start_date: this.filters.startDate || null,
+        end_date: this.filters.endDate || null,
+        l2_dept: this.filters.l2 ? this.filters.l2 : "NULL",
+        l3_dept: this.filters.l3 || null,
+        employee_name: this.filters.employee || null,
+        max_trip_days: this.filters.regionDays ? Number(this.filters.regionDays) : null,
+        max_trip_ratio: this.filters.tripRatio ? Number(this.filters.tripRatio) : null,
+        pageNum: this.currentPage,
+        pageSize: this.pageSize
+      };
+
+      try {
+        // Fetch both views concurrently but don't await the employee view if we're on dept view
+        const deptPromise = fetch('/deptview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          credentials: 'include'
+        }).then(r => r.json());
+
+        const empPromise = fetch('/employeeview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          credentials: 'include'
+        }).then(r => r.json());
+
+        if (this.activeView === 'dept') {
+            const data = await deptPromise;
+            if (data.code === 200) {
+               this.deptTableData = data.list || [];
+               this.serverTotalItems = data.total || 0;
             }
-          },
-      
-          // New pagination handler
-          handlePageChange(newPage) {
+            empPromise.then(data => {
+               if (data.code === 200) {
+                  this.empTableData = data.list || [];
+                  this.empTotalItems = data.total || 0; // Store separately for employee view
+               }
+            }).catch(e => console.error("Employee view pre-fetch failed", e));
+        } else {
+            const data = await empPromise;
+            if (data.code === 200) {
+               this.empTableData = data.list || [];
+               this.serverTotalItems = data.total || 0;
+            }
+            deptPromise.then(data => {
+               if (data.code === 200) {
+                  this.deptTableData = data.list || [];
+                  this.deptTotalItems = data.total || 0; // Store separately
+               }
+            }).catch(e => console.error("Dept view pre-fetch failed", e));
+        }
+      } catch (error) {
+        console.error("Failed to load table data:", error);
+      }
+    },
+
+    handlePageChange(newPage) {
             this.currentPage = newPage;
             this.fetchTableData(); // Ask backend for the new page
           },
@@ -593,10 +639,25 @@
           },
       
           setView(view) {
-            this.activeView = view;
-            this.currentPage = 1;
-            this.fetchTableData(); // Added! Fetch the new view's data when toggled
-          },
+      if (this.activeView !== view) {
+         this.activeView = view;
+         this.currentPage = 1;
+
+         // Update total items to the pre-fetched count if available
+         if (view === 'dept') {
+            this.serverTotalItems = this.deptTotalItems;
+         } else {
+            this.serverTotalItems = this.empTotalItems;
+         }
+
+         // Only fetch if we don't have the data already (it might still be loading, but we initiated it)
+         if (view === 'dept' && (!this.deptTableData || this.deptTableData.length === 0)) {
+            this.fetchTableData();
+         } else if (view === 'emp' && (!this.empTableData || this.empTableData.length === 0)) {
+            this.fetchTableData();
+         }
+      }
+    },
         
             resetFilters() {
               const oldStart = this.filters.startDate;
@@ -645,12 +706,45 @@
                 this.showEndCalendar = false;
               }
             },
-            drillDown(type, value) {
-              this.popupTitle = `${value} — 员工详情`;
-              this.popupRawData = EMP_DATA_RAW.filter(r => r[type === 'l2' ? 'l2' : 'l3'] === value);
-              this.popupCurrentPage = 1; 
-              this.showPopup = true;
-            },
+            async fetchPopupData() {
+      const payload = {
+        start_date: this.filters.startDate || null,
+        end_date: this.filters.endDate || null,
+        l2_dept: this.popupDrillType === 'l2' ? this.popupDrillValue : (this.filters.l2 ? this.filters.l2 : "NULL"),
+        l3_dept: this.popupDrillType === 'l3' ? this.popupDrillValue : null,
+        employee_name: this.filters.employee || null,
+        max_trip_days: this.filters.regionDays ? Number(this.filters.regionDays) : null,
+        max_trip_ratio: this.filters.tripRatio ? Number(this.filters.tripRatio) : null,
+        pageNum: this.popupCurrentPage,
+        pageSize: this.popupPageSize
+      };
+
+      try {
+        const response = await fetch('/employeeview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          credentials: 'include'
+        });
+        const data = await response.json();
+
+        if (data.code === 200) {
+           this.popupRawData = data.list || [];
+           this.popupServerTotalItems = data.total || 0;
+        }
+      } catch (error) {
+         console.error("Popup fetch failed", error);
+      }
+    },
+
+    async drillDown(type, value) {
+      this.popupTitle = `${value} — 员工详情`;
+      this.popupCurrentPage = 1;
+      this.popupDrillType = type;
+      this.popupDrillValue = value;
+      this.showPopup = true;
+      await this.fetchPopupData();
+    },
             closePopup() {
               this.showPopup = false;
             }
@@ -673,7 +767,7 @@
           beforeDestroy() {
             document.removeEventListener('click', this._outsideClickHandler);
           }
-        };
+        }
         </script>
       
       <style scoped>
@@ -739,7 +833,7 @@
           padding-bottom: .62vw;
           border-radius: .83vw;
           height: 2.5vw;
-          color: rgba(182, 182, 182, 0.7);
+          color: #333;
       }
       .filter-select option{
         color: rgba(43, 61, 101, 1);
